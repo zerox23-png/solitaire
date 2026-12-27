@@ -127,6 +127,7 @@ button:active{transform:scale(.97)}
   .tiles{margin-bottom:8px}
   .foot{display:none}
 }
+@media (max-height:520px){ #top{height:44px} #toast{top:54px} }
 </style>
 </head>
 <body>
@@ -395,12 +396,15 @@ function layout(){
   W = innerWidth; H = innerHeight;
   cv.width = W * dpr; cv.height = H * dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  cw = Math.floor(Math.min((W - 2*m - (NC-1)*gap) / NC, (H - 110) / 4.9));
+  Y0 = H <= 520 ? 54 : 72;
+  cw = Math.floor(Math.min((W - 2*m - (NC-1)*gap) / NC, (H - Y0 - 40) / 4.9));
   ch = Math.floor(cw * CARD_R);
   fanU = cw * 0.3; fanD = cw * 0.14;
   TY = Y0 + ch + cw * 0.35;
+  OX = Math.max(m, (W - (NC*cw + (NC-1)*gap)) / 2);
 }
-const X = c => m + c * (cw + gap);
+let OX = m;
+const X = c => OX + c * (cw + gap);
 const inR = (px,py,x,y,w,h) => px >= x && px <= x + w && py >= y && py <= y + h;
 function colYs(col){ const ys = []; let y = TY; for (const c of col) { ys.push(y); y += c.up ? fanU : fanD; } return ys; }
 
