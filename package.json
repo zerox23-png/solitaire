@@ -1,0 +1,20 @@
+{
+  "name": "solitaire-pro",
+  "version": "1.0.0",
+  "description": "Solitaire Pro: Klondike with 60 levels. Free, offline.",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win"
+  },
+  "build": {
+    "appId": "com.wolfstudio.solitairepro",
+    "productName": "Solitaire Pro",
+    "files": ["**/*", "!dist/**"],
+    "win": {"target": "nsis", "icon": "icons/icon-512.png"}
+  },
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "electron-builder": "^24.13.3"
+  }
+}
