@@ -398,7 +398,7 @@ function layout(){
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   Y0 = H <= 520 ? 54 : 72;
   m = W < 500 ? 4 : 8; gap = W < 500 ? 4 : 6;
-  const wLim = (W - 2*m - (NC-1)*gap) / NC;
+  const wLim = W > H ? (W * 0.74 - (NC-1)*gap) / NC : (W - 2*m - (NC-1)*gap) / NC;
   const hLim = W > H ? (0.62*H - Y0) / 1.83 : (H - Y0 - 40) / 4.2;
   cw = Math.floor(Math.min(wLim, hLim));
   ch = Math.floor(cw * CARD_R);
