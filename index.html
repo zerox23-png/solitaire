@@ -398,7 +398,9 @@ function layout(){
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   Y0 = H <= 520 ? 54 : 72;
   m = W < 500 ? 4 : 8; gap = W < 500 ? 4 : 6;
-  cw = Math.floor(Math.min((W - 2*m - (NC-1)*gap) / NC, (H - Y0 - 40) / 4.2));
+  const wLim = (W - 2*m - (NC-1)*gap) / NC;
+  const hLim = W > H ? (0.62*H - Y0) / 1.83 : (H - Y0 - 40) / 4.2;
+  cw = Math.floor(Math.min(wLim, hLim));
   ch = Math.floor(cw * CARD_R);
   fanU = cw * 0.3; fanD = cw * 0.14;
   TY = Y0 + ch + cw * 0.35;
@@ -413,7 +415,7 @@ function colYs(col){
   if (col.length > 1) {
     let need = 0;
     for (let i = 0; i < col.length - 1; i++) need += col[i].up ? fanU : fanD;
-    if (need > avail && need > 0) k = Math.max(0.35, avail / need);
+    if (need > avail && need > 0) k = Math.max(0.25, avail / need);
   }
   let y = TY;
   for (const c of col) { ys.push(y); y += (c.up ? fanU : fanD) * k; }
