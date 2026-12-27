@@ -1,4 +1,4 @@
-const CACHE = 'solpro-v14';
+const CACHE = 'solpro-v15';
 const FILES = [
   './',
   'index.html',
@@ -72,9 +72,18 @@ self.addEventListener('activate', e => {
 });
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
+  const path = new URL(e.request.url).pathname;
+  const fresh = e.request.mode === 'navigate' || path.endsWith('/') || path.endsWith('.html') ||
+                path.endsWith('.js') || path.endsWith('.webmanifest');
+  if (fresh) {
+    e.respondWith(fetch(e.request).then(res => {
+      const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy));
+      return res;
+    }).catch(() => caches.match(e.request)));
+    return;
+  }
   e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request).then(res => {
-    const copy = res.clone();
-    caches.open(CACHE).then(c => c.put(e.request, copy));
+    const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy));
     return res;
   })));
 });
