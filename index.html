@@ -128,6 +128,14 @@ button:active{transform:scale(.97)}
   .foot{display:none}
 }
 @media (max-height:520px){ #top{height:44px} #toast{top:54px} }
+#toast{white-space:normal;max-width:90vw;text-align:center;line-height:1.35}
+/* ---------- performance mode: no glow, no motion effects ---------- */
+body.lite *, body.lite *::before, body.lite *::after{
+  animation:none!important; transition:none!important;
+  box-shadow:none!important; text-shadow:none!important;
+  backdrop-filter:none!important; filter:none!important;
+}
+body.lite .modal.show .panel{animation:none!important}
 </style>
 </head>
 <body>
@@ -152,7 +160,7 @@ button:active{transform:scale(.97)}
     <div class="rule"></div>
     <div class="tiles"><div class="tile"><span id="tCleared">0/60</span><small>Cleared</small></div><div class="tile"><span id="tStars">0/180</span><small>Stars</small></div><div class="tile"><span id="tNext">1</span><small>Next level</small></div></div>
     <button class="pbtn gold" id="hContinue">Continue</button>
-    <button class="pbtn" id="hLevels">Levels</button>
+    <button class="pbtn" id="hLevels">Solitaire</button>
     <button class="pbtn" id="hSpider">Spider Solitaire</button>
       <div class="pair"><button class="pbtn" id="hDaily">Daily</button><button class="pbtn" id="hStats">Stats</button></div>
     <button class="pbtn" id="hSettings">Settings</button>
@@ -187,6 +195,7 @@ button:active{transform:scale(.97)}
     <div class="swatches" id="swatches"></div>
     <button class="pbtn" id="soundToggle">Sound: On</button>
     <button class="pbtn" id="installBtn">Install app</button>
+    <button class="pbtn" id="liteToggle">Performance mode: Off</button>
     <button class="pbtn" id="reset">Reset progress</button>
     <button class="pbtn" id="sClose">Close</button>
   </div>
@@ -276,6 +285,7 @@ function srcPos(src){
   return [X(src.c), colYs(G.tab[src.c])[src.j]];
 }
 function queueFly(cards, from, to){
+  if (save.lite) return;
   const now = performance.now();
   cards.forEach((card, k) => anims.push({
     card, fx: from[0], fy: from[1] + k*fanU, tx: to[0], ty: to[1] + k*fanU,
@@ -287,7 +297,7 @@ function dealAnim(){
   const now = performance.now(); let n = 0;
   for (let j = 0; j < 7; j++) for (let c = j; c < 7; c++) {
     const ys = colYs(G.tab[c]);
-    anims.push({card: G.tab[c][j], fx: X(0), fy: Y0, tx: X(c), ty: ys[j], t0: now + n*70, dur: 360});
+    if (!save.lite) anims.push({card: G.tab[c][j], fx: X(0), fy: Y0, tx: X(c), ty: ys[j], t0: now + n*70, dur: 360});
     n++;
   }
   dealSound(n, 0.07);
@@ -305,13 +315,14 @@ function drawAnims(){
     const tilt = arc * 0.07 * (a.tx >= a.fx ? 1 : -1);
     ctx.save();
     ctx.translate(x + cw/2, y + ch/2); ctx.rotate(tilt); ctx.translate(-cw/2, -ch/2);
-    ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 4 + cw * 0.22 * arc;
+    ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = save.lite ? 0 : 4 + cw * 0.22 * arc;
     ctx.shadowOffsetY = cw * 0.12 * arc;
     drawCard(a.card, 0, 0);
     ctx.restore();
   }
 }
 function spawnConfetti(){
+  if (save.lite) return;
   const cols = ['#f3d36b','#fff3c4','#c62828','#e8cf8a','#ffffff','#2c9c6a'];
   for (let i = 0; i < 160; i++) particles.push({
     x: Math.random()*W, y: -20 - Math.random()*H*0.3,
@@ -493,6 +504,7 @@ function move(src, dest, from){
   }
   queueFly(cards, start, end);
   G.moves++; hintMsg = ''; hintHL = null;
+  G.recent = (G.recent || []).concat([{k: cardKey(cards[0]), from: keyOf(src), to: keyOf(dest)}]).slice(-12);
   play('move');
   if (G.mode === 'spider') completeRuns();
   checkWin();
@@ -525,33 +537,152 @@ function showToast(msg){
   clearTimeout(showToast.h); showToast.h = setTimeout(() => t.classList.remove('on'), 2200);
 }
 function cardName(c){ return RANKS[c.r] + ' of ' + SUITNAME[c.s]; }
-function hint(){
-  if (G.mode === 'spider') return hintS();
-  const srcs = [];
-  if (G.waste.length) srcs.push({t:'w'});
-  for (let f = 0; f < 4; f++) if (G.F[f].length) srcs.push({t:'f', i:f});
-  for (let c = 0; c < 7; c++) for (let j = 0; j < G.tab[c].length; j++) if (G.tab[c][j].up) srcs.push({t:'t', c, j});
-  let found = null;
-  for (const s of srcs) { for (let f = 0; f < 4 && !found; f++) if (canMove(s, {t:'f', i:f})) found = {src:s, dest:{t:'f', i:f}}; if (found) break; }
-  if (!found) for (const s of srcs) { for (let c = 0; c < 7 && !found; c++) if (canMove(s, {t:'t', c})) found = {src:s, dest:{t:'t', c}}; if (found) break; }
-  if (found) {
-    const card = cardsOf(found.src)[0], n = cardsOf(found.src).length;
-    const what = n > 1 ? 'the ' + n + ' cards starting with the ' + cardName(card) : 'the ' + cardName(card);
-    let where;
-    if (found.dest.t === 'f') where = 'to the foundation';
-    else {
-      const top = G.tab[found.dest.c].slice(-1)[0];
-      where = top ? 'onto the ' + cardName(top) : 'into empty column ' + (found.dest.c + 1);
-    }
-    showToast('Move ' + what + ' ' + where);
-    hintHL = {src: found.src, dest: found.dest, t0: performance.now()};
-  } else if (G.stock.length || (G.waste.length && G.redeals < G.cfg.redeals)) {
-    showToast('Tap the stock pile to draw');
-    hintHL = {src: {t:'s'}, dest: null, t0: performance.now()};
-  } else {
-    showToast('No moves left. Try Undo or Restart.');
-    hintHL = null;
+const cardKey = c => RANKS[c.r] + SUITCH[c.s];
+function runOk(cards, mode){
+  if (!cards[0].up) return false;
+  for (let k = 1; k < cards.length; k++) {
+    const a = cards[k-1], b = cards[k];
+    if (!b.up || b.r !== a.r - 1) return false;
+    if (mode === 'spider' ? b.s !== a.s : isRed(b) === isRed(a)) return false;
   }
+  return true;
+}
+function canStack(card, top, mode){
+  if (!top) return mode === 'spider' || card.r === 13;
+  if (!top.up || card.r !== top.r - 1) return false;
+  return mode === 'spider' || isRed(card) !== isRed(top);
+}
+function canFound(card, pile){
+  if (!pile.length) return card.r === 1;
+  const t = pile[pile.length-1];
+  return card.s === t.s && card.r === t.r + 1;
+}
+function keyOf(x){ return x.t === 't' ? 't' + x.c : x.t === 'w' ? 'w' : 'f' + x.i; }
+function genMoves(st){
+  const out = [], sp = st.mode === 'spider', N = st.tab.length;
+  for (let c = 0; c < N; c++) {
+    const col = st.tab[c];
+    for (let j = 0; j < col.length; j++) {
+      if (!col[j].up) continue;
+      const cards = col.slice(j);
+      if (!runOk(cards, st.mode)) continue;
+      for (let d = 0; d < N; d++) {
+        if (d === c) continue;
+        if (j === 0 && st.tab[d].length === 0) continue;
+        if (canStack(cards[0], st.tab[d].slice(-1)[0], st.mode))
+          out.push({src:{t:'t', c, j}, dest:{t:'t', c:d}, cards});
+      }
+      if (!sp && j === col.length - 1)
+        for (let f = 0; f < 4; f++) if (canFound(cards[0], st.F[f]))
+          out.push({src:{t:'t', c, j}, dest:{t:'f', i:f}, cards});
+    }
+  }
+  if (!sp && st.waste && st.waste.length) {
+    const card = st.waste[st.waste.length-1];
+    for (let d = 0; d < N; d++) if (canStack(card, st.tab[d].slice(-1)[0], st.mode))
+      out.push({src:{t:'w'}, dest:{t:'t', c:d}, cards:[card]});
+    for (let f = 0; f < 4; f++) if (canFound(card, st.F[f]))
+      out.push({src:{t:'w'}, dest:{t:'f', i:f}, cards:[card]});
+  }
+  if (!sp) for (let f = 0; f < 4; f++) if (st.F[f].length) {
+    const card = st.F[f][st.F[f].length-1];
+    for (let d = 0; d < N; d++) if (canStack(card, st.tab[d].slice(-1)[0], st.mode))
+      out.push({src:{t:'f', i:f}, dest:{t:'t', c:d}, cards:[card]});
+  }
+  return out;
+}
+function applyMv(st, mv){
+  const tab = st.tab.map(col => col.map(c => ({...c})));
+  const F = st.F.map(p => p.map(c => ({...c})));
+  const waste = (st.waste || []).map(c => ({...c}));
+  let cards, revealed = false, completed = false;
+  if (mv.src.t === 'w') cards = [waste.pop()];
+  else if (mv.src.t === 'f') cards = [F[mv.src.i].pop()];
+  else {
+    cards = tab[mv.src.c].splice(mv.src.j);
+    const col = tab[mv.src.c];
+    if (col.length && !col[col.length-1].up) { col[col.length-1].up = true; revealed = true; }
+  }
+  if (mv.dest.t === 'f') F[mv.dest.i].push(cards[0]);
+  else {
+    const col = tab[mv.dest.c];
+    col.push(...cards);
+    if (st.mode === 'spider' && col.length >= 13) {
+      const run = col.slice(-13);
+      if (run.every((k, i) => k.up && k.s === run[0].s && k.r === 13 - i)) {
+        col.splice(col.length - 13, 13); F.push(run); completed = true;
+        if (col.length && !col[col.length-1].up) { col[col.length-1].up = true; revealed = true; }
+      }
+    }
+  }
+  return {st:{mode:st.mode, tab, F, waste}, revealed, completed, cards};
+}
+function scoreMove(st, mv){
+  const res = applyMv(st, mv), cards = mv.cards;
+  let s = 0;
+  if (res.revealed) s += 10;
+  if (mv.dest.t === 'f') s += 12;
+  if (res.completed) s += 25;
+  if (mv.dest.t === 't') {
+    const before = st.tab[mv.dest.c];
+    if (!before.length) s += res.revealed ? 3 : -6;
+    else {
+      s += 2;
+      if (st.mode === 'spider' && before[before.length-1].s === cards[0].s) s += 2;
+    }
+  }
+  if (mv.src.t === 'f') s -= 8;
+  if (mv.src.t === 't' && mv.src.j > 0 && st.mode === 'spider') {
+    const above = st.tab[mv.src.c][mv.src.j - 1];
+    if (above.up && above.s === cards[0].s && above.r === cards[0].r + 1) s -= 3;
+  }
+  const next = genMoves(res.st);
+  s += 0.4 * next.length;
+  let bestNext = 0;
+  for (const nm of next) {
+    let v = nm.dest.t === 'f' ? 12 : 0;
+    if (nm.src.t === 't' && nm.src.j > 0 && !res.st.tab[nm.src.c][nm.src.j - 1].up) v += 10;
+    if (v > bestNext) bestNext = v;
+  }
+  s += 0.5 * bestNext;
+  const ck0 = cardKey(cards[0]), from = keyOf(mv.src), to = keyOf(mv.dest);
+  for (const r of (G.recent || [])) {
+    if (r.k === ck0 && r.to === from) s -= 30;
+    if (r.k === ck0 && r.to === to) s -= 6;
+  }
+  if (G.lastHint === ck0 + '>' + to) s -= 5;
+  return s;
+}
+function hint(){
+  if (won) return;
+  const st = {mode: G.mode, tab: G.tab, F: G.F, waste: G.waste || []};
+  const moves = genMoves(st);
+  let best = null, bestS = -Infinity;
+  for (const mv of moves) { const s = scoreMove(st, mv); if (s > bestS) { bestS = s; best = mv; } }
+  const emptyCol = G.mode === 'spider' && G.tab.some(c => c.length === 0);
+  const canDraw = G.stock.length && !emptyCol || (G.mode !== 'spider' && G.waste.length && G.redeals < G.cfg.redeals);
+  if (canDraw && (!best || bestS < 6)) {
+    showToast(G.mode === 'spider' ? 'Deal a new row from the stock' : 'Draw from the stock');
+    hintHL = {src:{t:'s'}, dest:null, t0: performance.now()};
+    kick(); return;
+  }
+  if (!best) { showToast('No moves left. Try Undo or Restart.'); hintHL = null; kick(); return; }
+  const res = applyMv(st, best);
+  const n = best.cards.length, name = cardName(best.cards[0]);
+  let text = 'Move ' + (n > 1 ? 'the ' + n + ' cards from the ' + name : 'the ' + name);
+  if (best.dest.t === 'f') text += ' to the foundation';
+  else if (res.completed) text += ' to complete a sequence';
+  else {
+    const top = G.tab[best.dest.c].slice(-1)[0];
+    text += top ? ' onto the ' + cardName(top) : ' into empty column ' + (best.dest.c + 1);
+  }
+  if (res.revealed && best.src.t === 't') {
+    const rv = res.st.tab[best.src.c].slice(-1)[0];
+    if (rv) text += '  \u00b7  reveals the ' + cardName(rv);
+  }
+  G.lastHint = cardKey(best.cards[0]) + '>' + keyOf(best.dest);
+  showToast(text);
+  hintHL = {src: best.src, dest: best.dest, t0: performance.now()};
   kick();
 }
 function srcRect(src){
@@ -576,7 +707,7 @@ function drawHint(){
   ctx.save();
   ctx.lineWidth = 3;
   ctx.strokeStyle = 'rgba(243,211,107,' + (0.6 + 0.4*pulse) + ')';
-  ctx.shadowColor = 'rgba(243,211,107,.95)'; ctx.shadowBlur = 10 + 14*pulse;
+  ctx.shadowColor = 'rgba(243,211,107,.95)'; ctx.shadowBlur = save.lite ? 0 : 10 + 14*pulse;
   rr(x-4, y-4, w+8, h+8, cw*0.1); ctx.stroke();
   if (hintHL.dest) {
     const [dx, dy, dw, dh] = destRect(hintHL.dest);
@@ -584,7 +715,7 @@ function drawHint(){
     rr(dx-4, dy-4, dw+8, dh+8, cw*0.1); ctx.stroke();
     const sx = x + w/2, sy = y + Math.min(h, ch)/2, ex = dx + dw/2, ey = dy + dh/2;
     const ang = Math.atan2(ey - sy, ex - sx), head = 14;
-    ctx.shadowBlur = 0;
+    ctx.shadowBlur = save.lite ? 0 : 0;
     ctx.setLineDash([8, 6]); ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(243,211,107,.95)';
     ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex - Math.cos(ang)*head, ey - Math.sin(ang)*head); ctx.stroke();
     ctx.setLineDash([]);
@@ -730,7 +861,7 @@ function dealSound(count, spacing){
   }
   soft(300, 0.14, count * spacing, 0.05, 'sine', 240);
 }
-function reveal(c){ c.up = true; flips.set(c, performance.now()); flipUntil = performance.now() + 320; kick(); play('flip'); }
+function reveal(c){ c.up = true; if (!save.lite) { flips.set(c, performance.now()); flipUntil = performance.now() + 320; kick(); } play('flip'); }
 function ICON_SPK(on){
   return '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/>' +
     (on ? '<path d="M16.5 8.5a5 5 0 0 1 0 7"/>' : '<path d="M16 9l5 6M21 9l-5 6"/>') + '</svg>';
@@ -743,6 +874,7 @@ function syncSound(){
 
 function countPlayed(){ save.stats.played++; persist(); }
 function recordWin(secs, mode){
+  try { localStorage.removeItem('solpro_game'); } catch (e) {}
   const st = save.stats; st.won++;
   if (mode === 'spider') st.spiderWon++;
   else if (mode === 'daily') st.dailyWon++;
@@ -772,6 +904,7 @@ function todayKey(){
 }
 function startDaily(){
   newGame(41, todayKey() % 2147483647, true);
+  canSave = true;
   countPlayed();
   hideHome();
   $('dailyMenu').classList.remove('show'); $('menu').classList.remove('show'); $('win').classList.remove('show');
@@ -796,6 +929,36 @@ function renderStats(){
     return '<div class="medal' + (got ? ' got' : '') + '"><div class="mi">' + (got ? '\u2605' : '\u25cb') + '</div><small>' + m.name + '</small></div>';
   }).join('');
 }
+
+let canSave = false, saveT = 0;
+function saveGame(){
+  if (!canSave || !G) return;
+  try {
+    if (won) { localStorage.removeItem('solpro_game'); return; }
+    const data = Object.assign({}, G, {
+      hist: G.hist.slice(-60),
+      elapsed: Math.floor((Date.now() - startT) / 1000)
+    });
+    localStorage.setItem('solpro_game', JSON.stringify(data));
+  } catch (e) {}
+}
+function saveSoon(){ clearTimeout(saveT); saveT = setTimeout(saveGame, 250); }
+function hasSaved(){ try { return !!localStorage.getItem('solpro_game'); } catch (e) { return false; } }
+function resumeGame(){
+  let d = null;
+  try { d = JSON.parse(localStorage.getItem('solpro_game') || 'null'); } catch (e) {}
+  if (!d) return false;
+  NC = d.mode === 'spider' ? 10 : 7;
+  G = d; G.hist = G.hist || []; G.recent = G.recent || [];
+  startT = Date.now() - (d.elapsed || 0) * 1000;
+  won = false; hintHL = null; hintMsg = ''; lastHud = ''; canSave = true;
+  layout(); hideHome();
+  $('menu').classList.remove('show'); $('spiderMenu').classList.remove('show');
+  render();
+  return true;
+}
+window.addEventListener('pagehide', saveGame);
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); });
 
 /* ---------- drawing ---------- */
 function rr(x,y,w,h,r){
@@ -841,7 +1004,7 @@ function drawBack(x,y){
   const im = IMG.BACK;
   if (!im) return drawBackFallback(x,y);
   rr(x,y,cw,ch,cw*0.06); ctx.save();
-  ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = cw*0.08; ctx.shadowOffsetY = cw*0.03;
+  ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = save.lite ? 0 : cw*0.08; ctx.shadowOffsetY = cw*0.03;
   ctx.fillStyle = '#fbfaf5'; ctx.fill(); ctx.restore();
   ctx.save(); rr(x,y,cw,ch,cw*0.06); ctx.clip(); ctx.drawImage(im,x,y,cw,ch); ctx.restore();
 }
@@ -874,7 +1037,7 @@ function drawCard(card, x, y){
   const im = IMG[ckey(card)];
   if (!im) return drawCardFallback(card, x, y);
   rr(x,y,cw,ch,cw*0.06); ctx.save();
-  ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = cw*0.08; ctx.shadowOffsetY = cw*0.03;
+  ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = save.lite ? 0 : cw*0.08; ctx.shadowOffsetY = cw*0.03;
   ctx.fillStyle = '#fbfaf5'; ctx.fill(); ctx.restore();
   ctx.save(); rr(x,y,cw,ch,cw*0.06); ctx.clip(); ctx.drawImage(im,x,y,cw,ch); ctx.restore();
 }
@@ -909,6 +1072,7 @@ function drawSlot(x, y, ghost){
   if (ghost !== undefined) suit(ghost, x+cw/2, y+ch/2, cw*0.15, 'rgba(255,255,255,.22)');
 }
 function render(){
+  saveSoon();
   if (G.mode === 'spider') return renderS();
   const th = THEMES[save.theme];
   const felt = ctx.createRadialGradient(W/2, H*0.42, Math.min(W,H)*0.1, W/2, H*0.42, Math.max(W,H)*0.8);
@@ -979,6 +1143,7 @@ function startSpider(k, seed){
   }
   G = {mode:'spider', diff:k, seed, L:0, cfg:{draw:10, redeals:99, par:0}, tab, F:[], stock:deck, waste:[], moves:0, redeals:0, hist:[]};
   won = false; startT = Date.now(); hintHL = null; hintMsg = ''; lastHud = '';
+  canSave = true;
   countPlayed();
   layout();
   hideHome();
@@ -987,7 +1152,7 @@ function startSpider(k, seed){
   for (let j = 0; j < 6; j++) for (let c = 0; c < 10; c++) {
     if (j >= tab[c].length) continue;
     const ys = colYs(tab[c]);
-    anims.push({card: tab[c][j], fx: X(0), fy: Y0, tx: X(c), ty: ys[j], t0: now + n*28, dur: 300});
+    if (!save.lite) anims.push({card: tab[c][j], fx: X(0), fy: Y0, tx: X(c), ty: ys[j], t0: now + n*28, dur: 300});
     n++;
   }
   dealSound(n, 0.028);
@@ -1030,7 +1195,7 @@ function drawStockS(){
   for (let c = 0; c < NC; c++) {
     const card = G.stock.pop(); card.up = true; G.tab[c].push(card);
     const ys = colYs(G.tab[c]);
-    anims.push({card, fx: X(0), fy: Y0, tx: X(c), ty: ys[ys.length-1], t0: now + c*40, dur: 300});
+    if (!save.lite) anims.push({card, fx: X(0), fy: Y0, tx: X(c), ty: ys[ys.length-1], t0: now + c*40, dur: 300});
   }
   G.moves++; hintHL = null; hintMsg = '';
   dealSound(10, 0.04);
@@ -1038,6 +1203,7 @@ function drawStockS(){
   kick();
 }
 function burst(x, y, color){
+  if (save.lite) return;
   const cols = ['#f3d36b','#fff3c4','#e8cf8a','#ffffff','#ff8a7a'];
   for (let i = 0; i < 60; i++) {
     const a = Math.random() * Math.PI * 2, sp = 2 + Math.random() * 5;
@@ -1078,6 +1244,7 @@ function hintS(){
   kick();
 }
 function sweep(){
+  if (save.lite) return;
   for (let i = 0; i < 80; i++) particles.push({
     x: i % 2 ? -10 : W + 10, y: H + 10,
     vx: (i % 2 ? 1 : -1) * (2 + Math.random()*5), vy: -(8 + Math.random()*8),
@@ -1089,6 +1256,7 @@ function fireworks(n){
   for (let i = 0; i < n; i++) setTimeout(() => burst(W*0.15 + Math.random()*W*0.7, H*0.12 + Math.random()*H*0.45), i*320);
 }
 function cascade(){
+  if (save.lite) { G.cascaded = true; return; }
   const now = performance.now(); let n = 0;
   G.cascaded = true;
   G.F.forEach((pile, i) => {
@@ -1233,12 +1401,14 @@ function updateStats(){
   $('tCleared').textContent = Math.max(0, save.unlocked - 1) + '/60';
   $('tStars').textContent = st + '/180';
   $('tNext').textContent = save.unlocked > 60 ? 'Done' : save.unlocked;
-  $('hContinue').textContent = 'Continue  ·  Level ' + (save.last || save.unlocked);
+  const saved = hasSaved();
+  $('hContinue').style.display = saved ? '' : 'none';
+  if (saved) $('hContinue').textContent = 'Resume game';
 }
 function showHome(){ updateStats(); $('home').classList.remove('hidden'); $('menu').classList.remove('show'); $('win').classList.remove('show'); }
 function hideHome(){ $('home').classList.add('hidden'); }
-function startLevel(L){ newGame(L); countPlayed(); save.last = L; persist(); hideHome(); $('menu').classList.remove('show'); render(); }
-$('hContinue').onclick = () => startLevel(save.last || save.unlocked);
+function startLevel(L){ newGame(L); canSave = true; countPlayed(); save.last = L; persist(); hideHome(); $('menu').classList.remove('show'); render(); }
+$('hContinue').onclick = () => { if (!resumeGame()) startLevel(save.last || save.unlocked); };
 $('hLevels').onclick = openMenu;
 $('hSettings').onclick = () => $('settings').classList.add('show');
 $('hHow').onclick = () => $('howto').classList.add('show');
@@ -1266,6 +1436,13 @@ $('statsClose').onclick = () => $('statsMenu').classList.remove('show');
 $('btnSound').onclick = () => { save.sound = save.sound === false; persist(); syncSound(); };
 $('soundToggle').onclick = () => { save.sound = save.sound === false; persist(); syncSound(); };
 syncSound();
+
+function syncLite(){
+  document.body.classList.toggle('lite', save.lite === true);
+  $('liteToggle').textContent = 'Performance mode: ' + (save.lite === true ? 'On' : 'Off');
+}
+$('liteToggle').onclick = () => { save.lite = !(save.lite === true); persist(); syncLite(); render(); };
+syncLite();
 
 /* ---------- install popup ---------- */
 let deferredInstall = null;
